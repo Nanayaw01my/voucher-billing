@@ -230,7 +230,9 @@ export const sellerSchema = z.object({
   status: z.enum(ENTITY_STATUSES).default('ACTIVE'),
 });
 
-export const sellerUpdateSchema = sellerSchema.partial().omit({ username: true });
+// Username is editable here too, so an administrator can correct a staff
+// account the holder cannot sign in to. Uniqueness is checked in the handler.
+export const sellerUpdateSchema = sellerSchema.partial();
 
 export async function listSellers(_req: Request, res: Response): Promise<void> {
   res.json({ data: await User.find().sort({ name: 1 }).populate('locationId', 'name').lean() });
@@ -251,6 +253,10 @@ export async function updateSeller(req: Request, res: Response): Promise<void> {
   const { password, role, ...rest } = req.body as z.infer<typeof sellerUpdateSchema>;
   if (role && role !== 'SELLER' && req.user?.role !== 'SUPER_ADMIN') {
     throw ApiError.forbidden('Only a super administrator can change a role to admin.');
+  }
+  // Named here rather than left to the unique index, which reports a bare conflict.
+  if (rest.username && (await User.exists({ username: rest.username, _id: { $ne: req.params.id } }))) {
+    throw ApiError.conflict(`The username "${rest.username}" is already taken.`);
   }
   const update: Record<string, unknown> = { ...rest, ...(role ? { role } : {}) };
   if (password) update.passwordHash = await hashPassword(password);

@@ -11,6 +11,16 @@ export const api = {
       request<{ token: string; user: AuthUser }>('/auth/login', { method: 'POST', body: { username, password } }),
     me: () => request<{ user: AuthUser }>('/auth/me'),
     logout: () => request<{ ok: true }>('/auth/logout', { method: 'POST' }),
+    updateAccount: (body: {
+      currentPassword: string;
+      name?: string;
+      username?: string;
+      newPassword?: string;
+    }) =>
+      request<{ token: string; user: AuthUser; changed: string[] }>('/auth/account', {
+        method: 'PATCH',
+        body,
+      }),
   },
 
   vouchers: {

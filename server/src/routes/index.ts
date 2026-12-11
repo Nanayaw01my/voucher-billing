@@ -40,6 +40,15 @@ api.get('/cron/sync', asyncHandler(cron.runSync));
 api.post('/auth/login', authLimiter, validate(auth.loginSchema), asyncHandler(auth.login));
 api.get('/auth/me', authenticate, asyncHandler(auth.me));
 api.post('/auth/logout', authenticate, asyncHandler(auth.logout));
+// Rate limited like login: it accepts the current password, so it is the one
+// other place a password can be guessed at.
+api.patch(
+  '/auth/account',
+  authenticate,
+  authLimiter,
+  validate(auth.updateAccountSchema),
+  asyncHandler(auth.updateAccount),
+);
 
 // Everything past this point requires a valid session.
 api.use(authenticate);

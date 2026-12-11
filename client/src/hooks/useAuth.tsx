@@ -8,6 +8,17 @@ interface AuthContextValue {
   ready: boolean;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * Adopts the token and profile returned by an account change. Changing a
+   * username invalidates nothing, but the old token still carries the old one,
+   * so it must be replaced or the next audit entry names a user who is gone.
+   */
+  updateAccount: (body: {
+    currentPassword: string;
+    name?: string;
+    username?: string;
+    newPassword?: string;
+  }) => Promise<string[]>;
   can: (...roles: Role[]) => boolean;
 }
 
@@ -37,8 +48,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const updateAccount = useCallback<AuthContextValue['updateAccount']>(async (body) => {
+    const result = await api.auth.updateAccount(body);
+    tokenStore.set(result.token);
+    setUser(result.user);
+    return result.changed;
+  }, []);
+
   const can = useCallback((...roles: Role[]) => !!user && roles.includes(user.role), [user]);
-  const value = useMemo(() => ({ user, ready, signIn, signOut, can }), [user, ready, signIn, signOut, can]);
+  const value = useMemo(
+    () => ({ user, ready, signIn, signOut, updateAccount, can }),
+    [user, ready, signIn, signOut, updateAccount, can],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

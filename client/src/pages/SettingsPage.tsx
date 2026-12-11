@@ -7,10 +7,14 @@ import { DangerZone } from '../components/DangerZone';
 import { PageHeader, Panel, Field, ErrorNotice, Notice, Loading, TableWrap, Empty } from '../components/ui';
 
 export function SettingsPage() {
-  const { user, can } = useAuth();
+  const { user, can, updateAccount } = useAuth();
   const [hotspotName, setHotspotName] = useState(() => localStorage.getItem('voucher.hotspotName') ?? DEFAULT_HOTSPOT_NAME);
+  const [name, setName] = useState(user?.name ?? '');
+  const [username, setUsername] = useState(user?.username ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [saved, setSaved] = useState<string[] | null>(null);
 
   const routers = useAsync(() => (can('SUPER_ADMIN', 'ADMIN') ? api.routers.list() : Promise.resolve({ data: [] })), []);
   const [profileRouter, setProfileRouter] = useState('');
@@ -21,11 +25,24 @@ export function SettingsPage() {
 
   useEffect(() => { localStorage.setItem('voucher.hotspotName', hotspotName); }, [hotspotName]);
 
-  const changePassword = useSubmit(async () => {
-    if (!user) return;
-    await api.sellers.update(user.id, { password });
+  // Only the fields that actually differ are sent, so saving a new password
+  // does not also rewrite a name and username that were never touched.
+  const mismatch = password.length > 0 && password !== confirm;
+  const changes = {
+    ...(name.trim() && name.trim() !== user?.name ? { name: name.trim() } : {}),
+    ...(username.trim().toLowerCase() && username.trim().toLowerCase() !== user?.username
+      ? { username: username.trim().toLowerCase() }
+      : {}),
+    ...(password ? { newPassword: password } : {}),
+  };
+  const nothingToDo = Object.keys(changes).length === 0;
+
+  const saveAccount = useSubmit(async () => {
+    const changed = await updateAccount({ currentPassword, ...changes });
+    setCurrentPassword('');
     setPassword('');
-    setSaved(true);
+    setConfirm('');
+    setSaved(changed);
   });
 
   return (
@@ -35,19 +52,40 @@ export function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Your account">
           <div className="space-y-4 p-4">
-            {saved && <Notice kind="warn">Password updated.</Notice>}
-            <ErrorNotice message={changePassword.error} />
-            <div className="text-sm">
-              <div className="font-medium">{user?.name}</div>
-              <div className="text-muted">{user?.username} · {user?.role.replace(/_/g, ' ').toLowerCase()}</div>
+            {saved?.length ? <Notice kind="warn">Updated: {saved.join(', ')}.</Notice> : null}
+            <ErrorNotice message={saveAccount.error} />
+            <div className="text-sm text-muted">
+              Signed in as {user?.username} · {user?.role.replace(/_/g, ' ').toLowerCase()}
             </div>
-            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void changePassword.run(); }}>
-              <Field label="New password" hint="At least 8 characters.">
-                <input className="field" type="password" minLength={8} autoComplete="new-password"
-                  value={password} onChange={(e) => { setPassword(e.target.value); setSaved(false); }} />
+            <form
+              className="space-y-3"
+              onSubmit={(e) => { e.preventDefault(); if (!mismatch && !nothingToDo) void saveAccount.run(); }}
+            >
+              <Field label="Display name">
+                <input className="field" autoComplete="name" value={name}
+                  onChange={(e) => { setName(e.target.value); setSaved(null); }} />
               </Field>
-              <button className="btn-primary" disabled={changePassword.busy || password.length < 8}>
-                {changePassword.busy ? 'Saving…' : 'Change password'}
+              <Field label="Username" hint="Letters, digits, dot, dash and underscore. This is what you sign in with.">
+                <input className="field" autoComplete="username" value={username}
+                  onChange={(e) => { setUsername(e.target.value); setSaved(null); }} />
+              </Field>
+              <Field label="New password" hint="At least 8 characters. Leave blank to keep the current one.">
+                <input className="field" type="password" autoComplete="new-password" value={password}
+                  onChange={(e) => { setPassword(e.target.value); setSaved(null); }} />
+              </Field>
+              {password.length > 0 && (
+                <Field label="Repeat new password">
+                  <input className="field" type="password" autoComplete="new-password" value={confirm}
+                    onChange={(e) => { setConfirm(e.target.value); setSaved(null); }} />
+                </Field>
+              )}
+              {mismatch && <Notice kind="warn">The two passwords do not match.</Notice>}
+              <Field label="Current password" hint="Required to confirm any change to this account.">
+                <input className="field" type="password" autoComplete="current-password" value={currentPassword}
+                  onChange={(e) => { setCurrentPassword(e.target.value); setSaved(null); }} />
+              </Field>
+              <button className="btn-primary" disabled={saveAccount.busy || !currentPassword || nothingToDo || mismatch}>
+                {saveAccount.busy ? 'Saving…' : 'Save changes'}
               </button>
             </form>
           </div>

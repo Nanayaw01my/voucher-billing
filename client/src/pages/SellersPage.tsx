@@ -26,7 +26,9 @@ export function SellersPage() {
     };
     if (form.password) body.password = form.password;
 
-    if (editing) await api.sellers.update(editing._id, body);
+    // Editable on an existing account too: a staff member who cannot sign in
+    // because their username was mistyped should not need a new account.
+    if (editing) await api.sellers.update(editing._id, { ...body, username: form.username });
     else await api.sellers.create({ ...body, username: form.username, password: form.password });
 
     setOpen(false);
@@ -91,11 +93,9 @@ export function SellersPage() {
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
             <ErrorNotice message={save.error} />
             <Field label="Full name"><input className="field" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            {!editing && (
-              <Field label="Username" hint="Letters, digits, dot, dash and underscore.">
-                <input className="field font-mono" required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-              </Field>
-            )}
+            <Field label="Username" hint="Letters, digits, dot, dash and underscore. This is what they sign in with.">
+              <input className="field font-mono" required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+            </Field>
             <Field label={editing ? 'New password' : 'Password'} hint={editing ? 'Leave blank to keep the current one.' : 'At least 8 characters.'}>
               <input className="field" type="password" autoComplete="new-password" required={!editing}
                 value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
